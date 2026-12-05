@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>账号徽标</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <header>
+      <h1>账号短徽标</h1>
+      <p class="hint">
+        给每个邮箱账号设一个 1–10 字的短标签（例如「工作」「QQ」「公司」）与颜色。
+        往来列表里会把它显示在联系人头像的正下方。
+      </p>
+    </header>
+    <section class="pref">
+      <label>
+        <input id="open-space" type="checkbox" />
+        启动 Thunderbird 时直接进入「往来」视图（关闭则保持原生邮件界面）
+      </label>
+      <label>
+        <input id="allow-remote" type="checkbox" />
+        永远加载远程图片（默认关闭：垃圾邮件里的远程图片会被拦下，正文顶部可点「显示图片」）
+      </label>
+    </section>
+    <main id="accounts"></main>
+    <footer>
+      <button id="save" type="button">保存</button>
+      <span id="status" class="status"></span>
+    </footer>
+    <script src="options.js"></script>
+  </body>
+</html>

@@ -1,0 +1,632 @@
+:root {
+  --bg: #ffffff;
+  --pane: #f6f7f9;
+  --border: #e3e5ea;
+  --text: #1b1d23;
+  --muted: #6f7683;
+  --primary: #2d70d2;
+  --unread: #dc3c3c;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1d21;
+    --pane: #23262b;
+    --border: #33373e;
+    --text: #e7e9ee;
+    --muted: #9aa1ad;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.45 system-ui, -apple-system, "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+}
+
+body { display: flex; flex-direction: column; }
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--pane);
+}
+.brand { font-weight: 600; }
+#search {
+  flex: 1;
+  max-width: 420px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+}
+button {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: inherit;
+  cursor: pointer;
+}
+button:hover { border-color: var(--primary); }
+button:disabled { opacity: 0.45; cursor: default; }
+.status { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+
+.panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 260px 340px 1fr;
+}
+
+.pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+.reader { border-right: none; }
+
+.pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.muted { color: var(--muted); }
+
+.list, .thread { flex: 1; margin: 0; padding: 6px; overflow: auto; list-style: none; }
+
+.contact {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.contact:hover { background: rgba(45, 112, 210, 0.08); }
+.contact.active { background: rgba(45, 112, 210, 0.14); }
+.avatar {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 600;
+  background: var(--primary);
+}
+.contact-main { min-width: 0; flex: 1; }
+.contact-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contact-sub { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badge {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--unread);
+  color: #fff;
+  font-size: 10.5px;
+  display: grid;
+  place-items: center;
+}
+
+.thread { display: flex; flex-direction: column; gap: 6px; }
+.bubble {
+  max-width: 92%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  cursor: pointer;
+  background: var(--bg);
+}
+.bubble.out { align-self: flex-end; background: rgba(45, 112, 210, 0.12); }
+.bubble.unread { border-color: rgba(45, 112, 210, 0.45); font-weight: 600; }
+.bubble .when { display: block; margin-top: 2px; font-size: 10.5px; color: var(--muted); font-weight: 400; }
+.day {
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--muted);
+  padding: 4px 0;
+}
+
+.reader { overflow: hidden; }
+.empty { margin: auto; color: var(--muted); }
+#reader { display: flex; flex-direction: column; min-height: 0; flex: 1; padding: 14px 18px; overflow: auto; }
+#reader-subject { font-size: 16px; margin: 0 0 6px; }
+.meta { font-size: 11.5px; color: var(--muted); white-space: pre-wrap; }
+.actions { display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
+.body { flex: 1; min-height: 200px; }
+.body pre { white-space: pre-wrap; word-break: break-word; font: inherit; }
+.body iframe { width: 100%; height: 100%; min-height: 320px; border: 0; background: #fff; }
+
+.diag { margin-left: 8px; font-size: 11px; color: var(--muted); }
+.diag summary { cursor: pointer; }
+.diag pre {
+  position: absolute;
+  right: 8px;
+  top: 40px;
+  z-index: 9;
+  max-width: 60vw;
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  white-space: pre-wrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+.bubble.junk { border-style: dashed; opacity: 0.85; }
+.topbar { position: relative; }
+
+
+/* ---------- Thunderbird 风格覆盖 ---------- */
+:root {
+  --tb-bg: #ffffff;
+  --tb-bg-alt: #f7f7f8;
+  --tb-border: #d7d7db;
+  --tb-text: #15141a;
+  --tb-muted: #5b5b66;
+  --tb-selected: #d7e8fd;
+  --tb-accent: #0060df;
+  --tb-quote: #9db8d9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tb-bg: #1c1b22;
+    --tb-bg-alt: #23222b;
+    --tb-border: #3a3941;
+    --tb-text: #fbfbfe;
+    --tb-muted: #b1b1bb;
+    --tb-selected: #2b3f5c;
+    --tb-accent: #7cb2ff;
+    --tb-quote: #5f7fa6;
+  }
+}
+
+html, body { background: var(--tb-bg); color: var(--tb-text); font-size: 13px; }
+
+.topbar {
+  height: 34px;
+  background: var(--tb-bg-alt);
+  border-bottom: 1px solid var(--tb-border);
+  gap: 8px;
+  padding: 0 8px;
+}
+.brand { font-weight: 600; font-size: 13px; }
+#search {
+  height: 24px;
+  border-radius: 4px;
+  border-color: var(--tb-border);
+  background: var(--tb-bg);
+  font-size: 12px;
+}
+button {
+  height: 24px;
+  border-radius: 4px;
+  border-color: var(--tb-border);
+  background: var(--tb-bg);
+  font-size: 12px;
+  padding: 0 8px;
+}
+button:hover { background: var(--tb-bg-alt); border-color: var(--tb-border); }
+.status { font-size: 11.5px; color: var(--tb-muted); }
+
+.panes { grid-template-columns: 250px 360px 1fr; }
+.pane { border-right: 1px solid var(--tb-border); }
+.pane-head {
+  height: 28px;
+  padding: 0 8px;
+  background: var(--tb-bg-alt);
+  border-bottom: 1px solid var(--tb-border);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tb-muted);
+}
+.list, .thread { padding: 0; }
+.contact {
+  border-radius: 0;
+  padding: 5px 8px;
+  border-bottom: 1px solid transparent;
+}
+.contact:hover { background: var(--tb-bg-alt); }
+.contact.active { background: var(--tb-selected); }
+.avatar {
+  width: 26px; height: 26px; border-radius: 50%;
+  font-size: 11px;
+  background: var(--tb-accent);
+}
+.contact-name { font-size: 12.5px; }
+.contact-sub { font-size: 11px; color: var(--tb-muted); }
+.badge { background: var(--tb-accent); border-radius: 8px; font-size: 10px; }
+
+/* 中间列表：Thunderbird 邮件列表样式（非气泡） */
+.thread { gap: 0; }
+.bubble {
+  max-width: 100%;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--tb-border);
+  background: var(--tb-bg);
+  padding: 6px 8px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.bubble:hover { background: var(--tb-bg-alt); }
+.bubble.unread { font-weight: 700; }
+/* 收到的邮件：左侧粗竖线（引用条风格） */
+.bubble.in { border-left: 4px solid var(--tb-quote); padding-left: 8px; }
+/* 我发出的邮件：右侧粗竖线 */
+.bubble.out {
+  border-right: 4px solid var(--tb-quote);
+  padding-right: 8px;
+  background: var(--tb-bg-alt);
+  font-weight: 400;
+}
+.bubble .when {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--tb-muted);
+  font-weight: 400;
+}
+.day {
+  background: var(--tb-bg-alt);
+  border-bottom: 1px solid var(--tb-border);
+  padding: 3px 8px;
+  text-align: left;
+}
+
+/* 右栏：Thunderbird 邮件头样式 */
+#reader { padding: 10px 14px; }
+#reader-subject { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+.meta {
+  font-size: 12px;
+  color: var(--tb-text);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--tb-border);
+  white-space: pre-wrap;
+}
+.meta .muted { color: var(--tb-muted); }
+.actions { gap: 4px; margin: 8px 0; padding-bottom: 8px; border-bottom: 1px solid var(--tb-border); }
+.native-note {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--tb-border);
+  border-radius: 4px;
+  color: var(--tb-muted);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.native-note button { height: 26px; }
+
+
+/* 气泡内部：发件人 / 主题 / 时间 三段（Thunderbird 列表观感） */
+.bubble .who {
+  display: block;
+  font-size: 11.5px;
+  color: var(--tb-muted);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bubble.unread .who { color: var(--tb-text); }
+.bubble .subject {
+  display: block;
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bubble.junk .subject { color: var(--tb-muted); }
+
+/* ---------- 联系人行：头像徽标 / 相对时间 / 未读点 ---------- */
+.contact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.avatar-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+}
+.avatar-wrap .avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--tb-accent, #2d70d2);
+}
+.contact-main { flex: 1; min-width: 0; }
+.contact-line1 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.contact-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 最近邮件距现在的时间：右上角 */
+.contact-ago {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  color: var(--tb-muted);
+}
+.contact-sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--tb-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 域名徽标：跟在摘要后面 */
+.domain-badge {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  height: 13px;
+  line-height: 13px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #fff;
+}
+/* 未读数：右侧胶囊 */
+.contact .badge {
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 17px;
+  line-height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #d93b3b;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+/* 未读小圆点（中栏） */
+.unread-dot {
+  position: absolute;
+  left: 2px;
+  top: 10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tb-accent, #2d70d2);
+}
+.bubble { position: relative; }
+.bubble.unread .subject { font-weight: 700; }
+/* 选中行与 Thunderbird 原生列表一致：扁平、无圆角、系统选中色 */
+.contact.active,
+.contact.active:hover {
+  background: var(--tb-selected, #d7e8fd);
+  outline: 1px solid rgba(45, 112, 210, 0.35);
+  outline-offset: -1px;
+}
+
+/* ---------- 徽标溢出 ---------- */
+.domain-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contact { position: relative; }
+.contact, .contact-sub, .contact-main { min-width: 0; }
+
+/* ---------- 联系人行：头像 34px + 账号徽标浮在右下角 ---------- */
+.contact {
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  min-height: 58px;
+  box-sizing: border-box;
+}
+.avatar-wrap {
+  flex: 0 0 auto;
+  width: 46px;
+  height: auto;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+}
+.avatar-wrap .avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+/* ---------- 选中邮件：独立箭头列，不再浮在内容上 ---------- */
+.bubble {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+}
+.bubble-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.bubble-body .who,
+.bubble-body .subject,
+.bubble-body .when {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 箭头独立占一列（12px），只有选中时才显示字符 */
+.bubble-arrow {
+  flex: 0 0 16px;
+  width: 16px;
+  border-left: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  color: transparent;
+}
+.bubble.selected,
+.bubble.selected:hover {
+  background: var(--tb-selected, #d7e8fd);
+}
+.bubble.selected .bubble-arrow {
+  color: var(--tb-accent, #2d70d2);
+}
+/* 收到的邮件：左侧 4px 竖线；发出的：右侧 4px 竖线（在箭头列外侧） */
+.bubble.in { border-left: 4px solid var(--tb-quote); }
+.bubble.out { border-right: 4px solid var(--tb-quote); }
+
+.version { font-size: 10px; color: var(--tb-muted, #8a8f98); margin-left: 4px; }
+
+/* 未读数角标：靠右上，给右下角的域名徽标让位 */
+.contact > .badge {
+  align-self: flex-start;
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+
+
+/* ── 内嵌在 chrome 标签页时（?embed=chrome）：右栏由原生 about:message 渲染 ── */
+body.embed #reader-pane { display: none; }
+body.embed .panes { grid-template-columns: 300px minmax(0, 1fr); }
+body.embed .topbar #open-mode,
+body.embed .topbar #popup { display: none; }
+
+/* 右栏空状态 */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 32px;
+  color: #6b7280;
+  text-align: center;
+}
+.empty-art {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #eef2f7;
+  color: #9aa7b8;
+  font-size: 26px;
+  line-height: 56px;
+}
+.empty-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #4b5563;
+}
+.empty-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* 远程图片拦截提示条 */
+.remote-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid #f0d9a8;
+  border-radius: 6px;
+  background: #fdf6e3;
+  color: #8a6d3b;
+  font-size: 12px;
+}
+.remote-note button {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  border: 1px solid #e0c088;
+  border-radius: 4px;
+  background: #fff;
+  color: #8a6d3b;
+  font-size: 12px;
+  cursor: pointer;
+}
+.remote-note button:hover {
+  background: #fff8e6;
+}
+
+/* 账号短徽标：头像正下方（头像列是纵向 flex，自然排版） */
+.account-badge {
+  position: static;
+  max-width: 44px;
+  padding: 0 4px;
+  height: 13px;
+  line-height: 13px;
+  border-radius: 7px;
+  border: 1px solid #fff;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* [hidden] 必须压过 .empty 的 display:flex，否则打开邮件后提示不会消失 */
+#reader-empty[hidden],
+#reader[hidden] {
+  display: none !important;
+}

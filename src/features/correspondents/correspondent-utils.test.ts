@@ -123,24 +123,24 @@ describe('groupThreadByDay', () => {
     ...overrides
   })
 
-  it('把倒序输入反转成正序，并保留垃圾标记', () => {
+  it('新的在最上面，按天分桶并保留垃圾标记', () => {
     const buckets = groupThreadByDay([
-      message(3, '2026-11-05T12:00:00.000Z', { isJunk: true }),
+      message(1, '2026-10-29T09:00:00.000Z'),
       message(2, '2026-11-01T09:00:00.000Z'),
-      message(1, '2026-10-29T09:00:00.000Z')
+      message(3, '2026-11-05T12:00:00.000Z', { isJunk: true })
     ])
-    expect(buckets.map((bucket) => bucket.day)).toEqual(['2026/10/29', '2026/11/1', '2026/11/5'])
-    expect(buckets[2].items[0].isJunk).toBe(true)
+    expect(buckets.map((bucket) => bucket.day)).toEqual(['2026/11/5', '2026/11/1', '2026/10/29'])
+    expect(buckets[0].items[0].isJunk).toBe(true)
   })
 
-  it('同一天的消息落进同一个桶并保持时间顺序', () => {
-    // 注意：按本地时区分日。这里用 01:00Z / 09:00Z，在 Asia/Shanghai 分别是 09:00 / 17:00 同一天。
+  it('同一天的消息落进同一个桶，桶内也是新的在前', () => {
+    // 按本地时区分日：01:00Z / 09:00Z 在 Asia/Shanghai 是同一天的 09:00 / 17:00。
     const buckets = groupThreadByDay([
-      message(2, '2026-11-01T09:00:00.000Z'),
-      message(1, '2026-11-01T01:00:00.000Z')
+      message(1, '2026-11-01T01:00:00.000Z'),
+      message(2, '2026-11-01T09:00:00.000Z')
     ])
     expect(buckets).toHaveLength(1)
-    expect(buckets[0].items.map((item) => item.messageId)).toEqual([1, 2])
+    expect(buckets[0].items.map((item) => item.messageId)).toEqual([2, 1])
   })
 
   it('空数组返回空分桶', () => {

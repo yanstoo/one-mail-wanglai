@@ -1,0 +1,63 @@
+{
+  "manifest_version": 3,
+  "name": "往来",
+  "version": "4.2.1",
+  "description": "把邮件按联系人组织成三栏往来视图；读取、回复、标记已读都交给 Thunderbird 自身能力。",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "wanglai@one-mail.local",
+      "strict_min_version": "115.0"
+    }
+  },
+  "permissions": [
+    "accountsRead",
+    "messagesRead",
+    "messagesUpdate",
+    "compose",
+    "storage"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "icons": {
+    "32": "icons/icon.svg",
+    "64": "icons/icon.svg",
+    "128": "icons/icon.svg"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "experiment_apis": {
+    "wanglai": {
+      "schema": "experiment/schema.json",
+      "parent": {
+        "scopes": [
+          "addon_parent"
+        ],
+        "script": "experiment/parent.js",
+        "paths": [
+          [
+            "wanglai"
+          ]
+        ]
+      }
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "space/index.html",
+        "space/style.css",
+        "space/app.js",
+        "space/aggregate.js",
+        "icons/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

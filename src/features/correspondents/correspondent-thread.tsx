@@ -85,13 +85,16 @@ function Header({
   )
 }
 
-function Bubble({
+function ThreadRow({
   message,
+  counterpart,
   selected,
   onSelect,
   onReply
 }: {
   message: CorrespondentThreadMessage
+  /** 对方身份：收件写「来自」，发件写「发给」 */
+  counterpart: string
   selected: boolean
   onSelect: () => void
   onReply: () => void
@@ -105,8 +108,18 @@ function Bubble({
   const subject = message.subject?.trim() || '(无主题)'
   // 只有收到的邮件才有未读概念；发件箱记录一律按已读展示
   const unread = !mine && !message.isRead
+  const who = mine ? `发给 ${counterpart}` : `来自 ${counterpart}`
+  const meta = [
+    formatRelativeTime(message.sentAt),
+    unread ? '未读' : '',
+    message.isJunk ? '垃圾' : '',
+    message.hasAttachment ? '附件' : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
   return (
-    <div className={cn('flex flex-col', mine ? 'items-end' : 'items-start')}>
+    <div className="relative">
       <button
         type="button"
         onClick={onSelect}
@@ -121,44 +134,39 @@ function Bubble({
           ])
         }
         className={cn(
-          'flex max-w-[86%] items-center gap-1.5 rounded-[11px] px-3 py-1.5 text-left text-[12px] leading-snug',
+          'flex w-full flex-col items-stretch gap-0 border-b border-border px-2 py-1.5 text-left text-[12.5px] leading-[1.35] transition-colors',
+          // 收件：左侧引用竖条；发件：右侧竖条 + 浅底，和 Thunderbird 扩展一致
           mine
-            ? 'bg-primary text-primary-foreground'
-            : message.isJunk
-              ? 'border border-dashed border-border bg-muted/60 text-[#4a4a52] dark:text-muted-foreground'
-              : unread
-                ? 'border border-primary/30 bg-background hover:bg-muted/40'
-                : 'border border-border bg-background hover:bg-muted/40',
-          selected && !mine ? 'ring-2 ring-primary/40' : '',
-          selected && mine ? 'ring-2 ring-primary/60 ring-offset-1' : ''
+            ? 'border-r-4 border-r-primary/70 bg-[var(--native-statusbar)] font-normal'
+            : 'border-l-4 border-l-primary/70',
+          'hover:bg-muted/60',
+          selected && 'bg-primary/10',
+          message.isJunk && 'opacity-90'
         )}
         title={subject}
       >
-        <span className={cn('truncate', unread && 'font-semibold')}>{subject}</span>
-        {message.hasAttachment ? <Paperclip className="size-3 shrink-0 opacity-70" aria-hidden="true" /> : null}
-        {unread ? (
-          <span
-            className="size-1.5 shrink-0 rounded-full bg-primary"
-            title="未读"
-            aria-label="未读"
-          />
-        ) : null}
-        {message.isJunk ? (
-          <span className="shrink-0 rounded-full bg-[#f2f2f5] px-1.5 text-[9px] font-semibold text-[#9a9aa4]">
-            垃圾
-          </span>
-        ) : null}
-      </button>
-      <span className="mt-0.5 px-1 text-[9.5px] text-muted-foreground">
-        {formatRelativeTime(message.sentAt)}
-        {message.isJunk ? ' · 垃圾邮件' : ''}
-        {unread ? ' · 未读' : ''}
-      </span>
-      {translatedSubject ? (
-        <span className={cn('mt-0.5 max-w-[86%] px-1 text-[10.5px] text-primary/80', mine && 'text-right')}>
-          {translatedSubject}
+        <span
+          className={cn(
+            'block w-full truncate text-[11.5px] font-normal text-muted-foreground',
+            unread && 'text-foreground'
+          )}
+        >
+          {who}
         </span>
-      ) : null}
+        <span className={cn('block w-full truncate', unread && 'font-bold')}>{subject}</span>
+        {translatedSubject ? (
+          <span className="block w-full truncate text-[11px] text-primary/80">{translatedSubject}</span>
+        ) : null}
+        <span className="mt-0.5 flex items-center gap-1 truncate text-[11px] font-normal text-muted-foreground">
+          {meta}
+          {unread ? (
+            <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-label="未读" />
+          ) : null}
+          {message.hasAttachment ? (
+            <Paperclip className="size-3 shrink-0 opacity-70" aria-hidden="true" />
+          ) : null}
+        </span>
+      </button>
       <ContextMenu menu={menu} onClose={close} />
     </div>
   )
@@ -213,20 +221,21 @@ export function CorrespondentThread({
         onReply={onReply}
       />
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {grouped.map((bucket) => (
           <React.Fragment key={bucket.day}>
-            <div className="my-1 flex items-center gap-2">
-              <span className="h-px flex-1 bg-border" aria-hidden="true" />
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[9.5px] text-muted-foreground">
-                {bucket.day}
-              </span>
-              <span className="h-px flex-1 bg-border" aria-hidden="true" />
+            <div className="sticky top-0 z-10 border-b border-border bg-muted/70 px-2 py-1 text-[10.5px] text-muted-foreground backdrop-blur">
+              {bucket.day}
             </div>
             {bucket.items.map((message) => (
-              <Bubble
+              <ThreadRow
                 key={threadMessageKey(message)}
                 message={message}
+                counterpart={
+                  thread.correspondent.alias?.trim() ||
+                  thread.correspondent.displayName?.trim() ||
+                  thread.correspondent.address
+                }
                 selected={selectedKey === threadMessageKey(message)}
                 onSelect={() => onSelectMessage(message)}
                 onReply={() => onReplyTo(message)}

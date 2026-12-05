@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>往来</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <span class="brand">往来</span>
+      <span class="version" id="version"></span>
+      <input id="search" type="search" placeholder="搜索联系人 / 邮箱" />
+      <button id="refresh" type="button" title="重新扫描邮件">刷新</button>
+      <button id="popup" type="button" title="在无地址栏的独立窗口中打开">独立窗口</button>
+      <button id="badges" type="button" title="配置账号短徽标">徽标</button>
+      <span id="status" class="status"></span>
+      <details class="diag"><summary>诊断</summary><pre id="diag-log"></pre></details>
+    </header>
+
+    <main class="panes">
+      <section class="pane contacts" aria-label="往来联系人">
+        <div class="pane-head">
+          <span>往来联系人</span>
+          <span id="contact-count" class="muted"></span>
+        </div>
+        <ul id="contact-list" class="list"></ul>
+      </section>
+
+      <section class="pane timeline" aria-label="往来时间线">
+        <div class="pane-head">
+          <span id="thread-title">选择一个联系人</span>
+          <button id="mark-all" type="button" disabled>全部已读</button>
+        </div>
+        <ol id="thread-list" class="thread"></ol>
+      </section>
+
+      <section class="pane reader" aria-label="邮件正文">
+        <div id="reader-empty" class="empty">
+          <div class="empty-art" aria-hidden="true">✉</div>
+          <p class="empty-title">没有选中的邮件</p>
+          <p class="empty-hint">在中间选择一封邮件，这里会显示它的正文与附件。</p>
+        </div>
+        <article id="reader" hidden>
+          <h1 id="reader-subject"></h1>
+          <div id="reader-meta" class="meta"></div>
+          <div class="actions">
+            <button data-act="reply" type="button">回复</button>
+            <button data-act="reply-all" type="button">回复全部</button>
+            <button data-act="forward" type="button">转发</button>
+            <button data-act="toggle-read" type="button">标记未读</button>
+            <button data-act="open-native" type="button" title="用 Thunderbird 原生阅读器打开">原生打开</button>
+          </div>
+          <div id="reader-body" class="body"></div>
+        </article>
+      </section>
+    </main>
+
+    <script src="aggregate.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -55,15 +55,19 @@ function dayKey(value: string): string {
 }
 
 /**
- * 中栏按日分组：入参是后端返回的倒序（新→旧），这里先反转成正序再按天切分，
- * 保证渲染顺序为「旧在上、新在下」，同一天的消息落进同一桶。
+ * 按天分桶，**新的在最上面**（与 Thunderbird 扩展的往来时间线一致）。
+ *
+ * 后端 `correspondents_thread` 已按 `sent_at DESC` 返回，这里不再反转；
+ * 若上游以后改成升序，本函数会把输入排序成降序，保证展示顺序稳定。
  */
 export function groupThreadByDay(
   messages: CorrespondentThreadMessage[]
 ): { day: string; items: CorrespondentThreadMessage[] }[] {
-  const ascending = [...messages].reverse()
+  const descending = [...messages].sort(
+    (a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime()
+  )
   const buckets: { day: string; items: CorrespondentThreadMessage[] }[] = []
-  for (const message of ascending) {
+  for (const message of descending) {
     const day = dayKey(message.sentAt)
     const last = buckets[buckets.length - 1]
     if (last && last.day === day) last.items.push(message)

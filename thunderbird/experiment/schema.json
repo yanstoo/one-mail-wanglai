@@ -1,0 +1,35 @@
+[
+  {
+    "namespace": "wanglai",
+    "functions": [
+      {
+        "name": "hideSpaceChrome",
+        "type": "function",
+        "async": true,
+        "description": "隐藏本扩展空间页的地址栏（Thunderbird 的 contentTab 模板里固定带一层 URL 工具条，WebExtension API 无法访问）",
+        "parameters": []
+      },
+      {
+        "name": "probe",
+        "type": "function",
+        "async": true,
+        "description": "返回当前窗口里 contentTab toolbox 的数量与命中数，用于诊断地址栏隐藏是否生效",
+        "parameters": []
+      },
+      {
+        "name": "openSpace",
+        "type": "function",
+        "async": true,
+        "description": "把主窗口的左侧空间切到指定空间（默认「往来」）：点击空间工具栏上对应的按钮",
+        "parameters": [
+          {
+            "name": "name",
+            "type": "string",
+            "optional": true,
+            "description": "空间名，默认 wanglai"
+          }
+        ]
+      }
+    ]
+  }
+]

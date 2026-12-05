@@ -72,7 +72,7 @@ export type CorrespondentThreadMessage = {
 
 export type CorrespondentThreadResult = {
   correspondent: CorrespondentProfile
-  /** 按时间倒序（新→旧），渲染时反转 */
+  /** 按时间倒序（新→旧），直接按此顺序渲染（新的在最上面） */
   messages: CorrespondentThreadMessage[]
   nextCursor: string | null
 }
