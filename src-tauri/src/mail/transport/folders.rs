@@ -48,14 +48,35 @@ pub fn folder_role(path: &str, attributes: &[String]) -> &'static str {
             return role;
         }
     }
-    // 很多服务器（QQ/163 等）不给 \\Junk 属性，只给一个叫 Spam/垃圾邮件 的文件夹，
-    // 此时按名字兜底，否则这些邮件永远不会进入垃圾分组
-    let name = path.rsplit(['/', '.']).next().unwrap_or(path).to_lowercase();
+    // 很多服务器（QQ/163/Gmail 别名目录等）不给 \\Sent/\\Junk 属性，只给一个按语言命名的
+    // 文件夹（已发送 / Spam / 垃圾邮件），此时按名字兜底。否则这些文件夹既不会被同步，
+    // 己方发出的邮件也不会被识别成「发出」，往来里就只剩收件。
+    // 名称可能是 modified UTF-7（如 `&XfJT0ZAB-` = 已发送），先解码再匹配。
+    let decoded = decode_modified_utf7(path);
+    let name = decoded.rsplit(['/', '.']).next().unwrap_or(&decoded).to_lowercase();
     for (needle, role) in [
+        ("已发送", "sent"),
+        ("已寄郵件", "sent"),
+        ("已寄件", "sent"),
+        ("寄件備份", "sent"),
+        ("sent", "sent"),
+        ("已删除", "trash"),
+        ("已删除邮件", "trash"),
+        ("垃圾箱", "trash"),
+        ("垃圾桶", "trash"),
+        ("废件箱", "trash"),
+        ("deleted", "trash"),
+        ("trash", "trash"),
+        ("草稿", "drafts"),
+        ("draft", "drafts"),
+        ("归档", "archive"),
+        ("歸檔", "archive"),
+        ("archive", "archive"),
+        ("所有邮件", "all_mail"),
+        ("all mail", "all_mail"),
         ("junk", "junk"),
         ("spam", "junk"),
         ("垃圾", "junk"),
-        ("垃圾邮件", "junk"),
         ("广告", "junk"),
         ("廣告", "junk"),
     ] {

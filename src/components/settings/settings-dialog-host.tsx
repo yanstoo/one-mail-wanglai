@@ -29,10 +29,13 @@ import type {
  */
 export function SettingsDialogHost({
   open,
-  onClose
+  onClose,
+  onAddAccount
 }: {
   open: boolean
   onClose: () => void
+  /** 设置里点「添加邮箱账号」时的处理；不传则回退到独立的添加账户小窗口。 */
+  onAddAccount?: () => void
 }): React.JSX.Element | null {
   const { setLocale } = useI18n()
   const [settings, setSettings] = React.useState<AppSettings | null>(null)
@@ -117,6 +120,7 @@ export function SettingsDialogHost({
               onOpenChange={(next) => {
                 if (!next) onClose()
               }}
+              onAddAccount={onAddAccount}
               onSubmit={async (input: SettingsUpdateInput) => {
                 const updated = await saveSettings(input)
                 setSettings(updated)

@@ -14,10 +14,12 @@ import { toast } from 'sonner'
 
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { MailComposer } from '@renderer/components/mail/mail-composer'
+import { AddAccountDialogHost } from '@renderer/components/account/add-account-dialog-host'
 import { SettingsDialogHost } from '@renderer/components/settings/settings-dialog-host'
 import { WindowControls } from '@renderer/components/window-controls'
 import { createComposeDraft, loadAccounts, saveComposedDraft, sendComposedMessage } from '@renderer/lib/api'
 import type { ComposeDraft, ComposeKind, SendMessageInput } from '@renderer/lib/api/types'
+import { onSystemNotificationOpen } from '@renderer/lib/system-notifications'
 import { cn } from '@renderer/lib/utils'
 import type {
   CorrespondentGroup,
@@ -121,6 +123,7 @@ export function CorrespondentsWorkspace(): React.JSX.Element {
   const [detailLoading, setDetailLoading] = React.useState(false)
   const [detailError, setDetailError] = React.useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [addAccountOpen, setAddAccountOpen] = React.useState(false)
   const [markingRead, setMarkingRead] = React.useState(false)
   const [syncing, setSyncing] = React.useState(false)
   const [syncProgress, setSyncProgress] = React.useState<{
@@ -145,11 +148,9 @@ export function CorrespondentsWorkspace(): React.JSX.Element {
   const accounts = accountsQuery.data ?? []
   const hasAccounts = accounts.some((account) => account.accountId)
 
-  const openAddAccount = (): void => {
-    void window.api.accounts.openAddWindow().catch((error: unknown) => {
-      toast.error(error instanceof Error ? error.message : '打开添加账号窗口失败')
-    })
-  }
+  // 添加账户也改为主窗口内弹窗：不再新建无边框小窗口（Windows 上会叠出两套
+  // 窗口按钮且内容空白，Linux 上表现为关不掉）
+  const openAddAccount = (): void => setAddAccountOpen(true)
 
   // 设置改为主窗口内弹窗：不再单独建 WebView，也避免小窗口关不掉的问题
   const openSettings = (): void => setSettingsOpen(true)
@@ -255,6 +256,30 @@ export function CorrespondentsWorkspace(): React.JSX.Element {
     return stop
   }, [queryClient])
 
+  // 点系统通知：切到该邮件所在分组与联系人，并选中这封
+  React.useEffect(() => {
+    return onSystemNotificationOpen((messageId) => {
+      void (async () => {
+        try {
+          const hit = await window.api.correspondents.forMessage(messageId)
+          if (!hit) {
+            toast.error('这封邮件还没有进入往来索引，先同步一次即可。')
+            return
+          }
+          setGroup(hit.junk ? 'junk' : 'normal')
+          setSelectedId(hit.correspondentId)
+          const result = await window.api.correspondents.thread(hit.correspondentId)
+          const found = result.messages.find(
+            (item) => item.source === 'mail' && item.messageId === messageId
+          )
+          if (found) setSelectedMessage(found)
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : '打开通知里的邮件失败')
+        }
+      })()
+    })
+  }, [])
+
   // 同步进度：底部状态栏显示「已完成/总数 + 当前文件夹」
   React.useEffect(() => {
     return window.api.sync.onProgress((event) => {
@@ -267,10 +292,11 @@ export function CorrespondentsWorkspace(): React.JSX.Element {
     })
   }, [])
 
-  // 同步完成后刷新
+  // 同步完成后刷新：左栏角标/排序、中栏往来、底部计数都要更新
   React.useEffect(() => {
     return window.api.sync.onMailboxChanged(() => {
       void queryClient.invalidateQueries({ queryKey: ['correspondents'] })
+      void queryClient.invalidateQueries({ queryKey: ['correspondent-thread'] })
     })
   }, [queryClient])
 
@@ -458,6 +484,33 @@ export function CorrespondentsWorkspace(): React.JSX.Element {
 
   const replyTarget = selectedMessage ?? thread?.messages[0] ?? null
 
+  /** 右栏条上的「信任该联系人」：作用于当前打开的联系人 */
+  const toggleTrustFor = React.useCallback(
+    (correspondent: CorrespondentSummary): void => {
+      const next = !correspondent.trusted
+      void window.api.correspondents
+        .setTrusted(correspondent.correspondentId, next)
+        .then(() => {
+          toast.success(next ? '已信任该联系人，之后自动显示远程内容' : '已取消信任')
+          return Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['correspondents'] }),
+            queryClient.invalidateQueries({ queryKey: ['correspondent-thread'] })
+          ])
+        })
+        .catch((error: unknown) =>
+          toast.error(typeof error === 'string' && error.trim() ? error : '保存信任状态失败')
+        )
+    },
+    [queryClient]
+  )
+
+  /** 信任/取消信任当前联系人：信任后读信不再阻止远程内容 */
+  const toggleTrust = React.useCallback((): void => {
+    const correspondent = thread?.correspondent
+    if (!correspondent) return
+    toggleTrustFor(correspondent as CorrespondentSummary)
+  }, [thread, toggleTrustFor])
+
   const accountOptions = React.useMemo(
     () =>
       accounts
@@ -589,6 +642,7 @@ export function CorrespondentsWorkspace(): React.JSX.Element {
             }}
             onRename={startRename}
             onClearAlias={clearAlias}
+            onToggleTrust={toggleTrustFor}
             searching={keyword.trim().length > 0}
           />
 
@@ -631,6 +685,8 @@ export function CorrespondentsWorkspace(): React.JSX.Element {
               outbox={outboxDetail}
               loading={detailLoading}
               error={detailError}
+              trusted={thread?.correspondent.trusted ?? false}
+              onToggleTrust={toggleTrust}
               onReply={() => void startCompose('reply', replyTarget)}
               onReplyAll={() => void startCompose('reply_all', replyTarget)}
               onForward={() => void startCompose('forward', replyTarget)}
@@ -678,7 +734,16 @@ export function CorrespondentsWorkspace(): React.JSX.Element {
         </div>
       ) : null}
 
-      <SettingsDialogHost open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsDialogHost
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        // 设置里的「添加邮箱账号」也走同一个弹窗：先关设置，再开添加账户
+        onAddAccount={() => {
+          setSettingsOpen(false)
+          setAddAccountOpen(true)
+        }}
+      />
+      <AddAccountDialogHost open={addAccountOpen} onClose={() => setAddAccountOpen(false)} />
 
       <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-border bg-[var(--native-statusbar)] px-3 text-[10.5px] text-muted-foreground">
         {syncProgress ? (

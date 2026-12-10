@@ -12,7 +12,12 @@ import { SettingsGroup, SETTINGS_LIST_CLASS } from './settings-ui'
  *
  * 之前设置里没有账号入口，加完账号只能回到主界面碰运气；这里给一个集中的管理位。
  */
-export function AccountsSettings(): React.JSX.Element {
+export function AccountsSettings({
+  onAddAccount
+}: {
+  /** 由宿主决定「添加账号」是开弹窗还是开独立窗口；不传时回退旧行为。 */
+  onAddAccount?: () => void
+} = {}): React.JSX.Element {
   const [accounts, setAccounts] = React.useState<MailAccount[]>([])
   const [loading, setLoading] = React.useState(true)
   const [busyId, setBusyId] = React.useState<number | null>(null)
@@ -203,6 +208,10 @@ export function AccountsSettings(): React.JSX.Element {
             type="button"
             size="sm"
             onClick={() => {
+              if (onAddAccount) {
+                onAddAccount()
+                return
+              }
               void window.api.accounts.openAddWindow().catch((error: unknown) => {
                 toast.error(error instanceof Error ? error.message : '打开添加账号窗口失败')
               })

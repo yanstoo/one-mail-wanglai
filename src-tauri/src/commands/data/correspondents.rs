@@ -1,5 +1,6 @@
 //! 往来联系人相关命令：左栏列表、分组角标、中栏往来时间线。
 
+use rusqlite::OptionalExtension;
 use serde_json::{json, Value};
 use tauri::State;
 
@@ -111,6 +112,18 @@ pub fn correspondents_set_alias(
     Ok(json!({ "correspondentId": correspondent_id, "alias": stored }))
 }
 
+/// 设置联系人信任：信任后读信不阻止远程内容（图片、追踪像素）。
+#[tauri::command]
+pub fn correspondents_set_trusted(
+    state: State<'_, AppState>,
+    correspondent_id: i64,
+    trusted: bool,
+) -> Result<Value, String> {
+    let connection = db::open(&state)?;
+    correspondents::set_trusted(&connection, correspondent_id, trusted)?;
+    Ok(json!({ "correspondentId": correspondent_id, "trusted": trusted }))
+}
+
 /// 一键已读：把该联系人的所有往来邮件标记为已读。
 #[tauri::command]
 pub fn correspondents_mark_read(
@@ -120,4 +133,27 @@ pub fn correspondents_mark_read(
     let connection = db::open(&state)?;
     let updated = correspondents::mark_all_read(&connection, correspondent_id)?;
     Ok(serde_json::json!({ "updated": updated }))
+}
+
+/// 通知点击后定位：由邮件 id 反查它落在哪个联系人下。
+/// 返回 `{correspondentId, junk}`，前端据此切分组、选中联系人、再选中该封。
+#[tauri::command]
+pub fn correspondents_for_message(
+    state: State<'_, AppState>,
+    message_id: i64,
+) -> Result<Value, String> {
+    let connection = db::open(&state)?;
+    let row = connection
+        .query_row(
+            "SELECT correspondent_id, is_junk FROM onemail_correspondent_messages
+             WHERE source='mail' AND message_id=?1 LIMIT 1",
+            [message_id],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        )
+        .optional()
+        .map_err(|error| format!("定位邮件所属联系人失败：{error}"))?;
+    Ok(match row {
+        Some((correspondent_id, junk)) => json!({ "correspondentId": correspondent_id, "junk": junk != 0 }),
+        None => Value::Null,
+    })
 }

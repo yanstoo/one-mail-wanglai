@@ -9,7 +9,7 @@ pub(crate) const SCHEMA_SQL: &str = include_str!("schema.sql");
 /// 数据库结构版本，写入 `PRAGMA user_version`。
 /// 1：往来联系人索引（三张表 + 首次全量回填）。
 /// 2：`mail_messages.junk_override`（单封邮件的垃圾归属覆盖）需要重算索引。
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 
 pub fn initialize(state: &AppState) -> Result<(), String> {
     let connection = open(state)?;
@@ -212,6 +212,13 @@ fn ensure_compatibility(connection: &Connection) -> Result<(), String> {
     add_column_if_missing(connection, "onemail_mail_accounts", "badge_label", "TEXT")?;
     // 联系人备注名（右键设置）
     add_column_if_missing(connection, "onemail_correspondents", "alias", "TEXT")?;
+    // v8：联系人信任（信任的联系人不阻止远程内容）
+    add_column_if_missing(
+        connection,
+        "onemail_correspondents",
+        "trusted",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
     add_column_if_missing(connection, "onemail_mail_accounts", "badge_color", "TEXT")?;
 
     add_column_if_missing(

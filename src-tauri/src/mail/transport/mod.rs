@@ -716,14 +716,19 @@ mod tests {
     }
 
     #[test]
-    fn maps_special_use_attributes_without_guessing_custom_names() {
+    fn maps_special_use_attributes_and_common_folder_names() {
         assert_eq!(folder_role("Inbox", &[]), "inbox");
         assert_eq!(folder_role("已发送", &["\\Sent".to_string()]), "sent");
         assert_eq!(
             folder_role("Everything", &["\\ALL".to_string()]),
             "all_mail"
         );
-        assert_eq!(folder_role("Sent Items", &[]), "custom");
+        // 很多服务器（网易/QQ 等）不给特殊属性，且文件夹名经过 modified-UTF7 编码，
+        // 这里按解码后的常见名字兜底，否则「已发送」永远 sync_enabled=0、发件全丢
+        assert_eq!(folder_role("Sent Items", &[]), "sent");
+        assert_eq!(folder_role("&XfJT0ZAB-", &[]), "sent");
+        assert_eq!(folder_role("&V4NXPpCuTvY-", &[]), "junk");
+        assert_eq!(folder_role("Notes", &[]), "custom");
     }
 
     #[test]

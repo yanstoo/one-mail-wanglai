@@ -56,3 +56,11 @@ tauri-plugin-single-instance = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-usernotifications = "0.3.1"
+
+# Linux 托盘：libayatana-appindicator 的 activate 信号对应左键单击。
+# tray-icon 内部把 activate + secondary-activate 都映射成「弹出菜单」，
+# 无法表达「左键开窗口、右键弹菜单」，所以 Linux 上自己接管 indicator。
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+libappindicator = "0.9"
+gobject-sys = "0.18"

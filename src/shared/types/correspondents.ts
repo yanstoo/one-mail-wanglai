@@ -33,6 +33,8 @@ export type CorrespondentSummary = {
   lastSubject: string | null
   lastIsJunk: boolean
   lastHasAttachment: boolean
+  /** 已信任的联系人：读信时不阻止远程内容（图片、追踪像素） */
+  trusted: boolean
   badgeTotal: number
   accounts: CorrespondentBadge[]
 }

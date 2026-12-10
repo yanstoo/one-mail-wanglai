@@ -366,6 +366,8 @@ CREATE TABLE IF NOT EXISTS onemail_correspondents (
   outbound_count INTEGER NOT NULL DEFAULT 0 CHECK (outbound_count >= 0),
   unread_count INTEGER NOT NULL DEFAULT 0 CHECK (unread_count >= 0),
   junk_unread_count INTEGER NOT NULL DEFAULT 0 CHECK (junk_unread_count >= 0),
+  -- 1 = 已信任：读这封邮件时不阻止远程内容（图片/追踪像素）
+  trusted INTEGER NOT NULL DEFAULT 0 CHECK (trusted IN (0, 1)),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

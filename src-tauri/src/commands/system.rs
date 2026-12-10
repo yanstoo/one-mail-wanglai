@@ -291,6 +291,11 @@ pub async fn system_send_notification(
             let app_id = app.config().identifier.clone();
             let mut notification = notify_rust::Notification::new();
             notification.summary(&title).body(&body);
+            // 有邮件 id 时必须声明 default 动作，否则 freedesktop 通知中心点正文
+            // 不会回传 ActionInvoked，wait_for_response 永远收不到回调（点击无反应）。
+            if message_id.is_some_and(|id| id > 0) {
+                notification.action("default", "打开");
+            }
             #[cfg(target_os = "windows")]
             if !tauri::is_dev() {
                 notification.app_id(&app_id);
@@ -431,7 +436,11 @@ pub fn accounts_open_add_window(app: AppHandle) -> Result<bool, String> {
         return Ok(true);
     }
 
-    WebviewWindowBuilder::new(
+    // 平台差异化：Linux/macOS 的窗口装饰是被配置文件整体关掉的（或者由
+    // titleBarStyle 覆盖），这里必须明确打开，否则会出现「系统白边框 + 自绘
+    // 按钮叠在一起、Body 空白」的叠加态；Windows 则始终使用系统标题栏，
+    // 避免界面里再画一套自绘按钮。
+    let builder = WebviewWindowBuilder::new(
         &app,
         "add-account",
         WebviewUrl::App("index.html#/accounts/new".into()),
@@ -440,9 +449,11 @@ pub fn accounts_open_add_window(app: AppHandle) -> Result<bool, String> {
     .inner_size(480.0, 520.0)
     .min_inner_size(440.0, 460.0)
     .resizable(true)
-    .center()
-    .build()
-    .map_err(|error| format!("创建添加账号窗口失败：{error}"))?;
+    .center();
+    let builder = builder.decorations(true);
+    builder
+        .build()
+        .map_err(|error| format!("创建添加账号窗口失败：{error}"))?;
     Ok(true)
 }
 
@@ -462,6 +473,10 @@ pub(crate) fn settings_window(app: &AppHandle, visible: bool) -> Result<tauri::W
         WebviewUrl::App("index.html#/settings?section=general".into()),
     )
     .title("设置 - OneMail")
+    // 配置文件把 decorations 整体关掉了，二级窗口必须显式打开系统标题栏：
+    // 否则窗口既不能拖也不能最小化，看起来就是「关不掉的小白板」（Windows 上
+    // 还会叠出两套窗口按钮）。
+    .decorations(true)
     .inner_size(720.0, 540.0)
     .min_inner_size(640.0, 480.0)
     .center()
@@ -519,6 +534,7 @@ pub fn original_message_open_window(app: AppHandle, subject: Option<String>) -> 
         WebviewUrl::App("index.html#/original-message".into()),
     )
     .title(title)
+    .decorations(true)
     .inner_size(960.0, 740.0)
     .min_inner_size(620.0, 480.0)
     .center()

@@ -41,6 +41,8 @@ type SettingsDialogProps = {
   translateSettings: TranslateSettings | null
   initialSection?: SettingsSection
   onOpenChange: (open: boolean) => void
+  /** 点「添加邮箱账号」时的回调；不传则回退到独立小窗口（旧行为）。 */
+  onAddAccount?: () => void
   onSubmit: (input: SettingsUpdateInput) => Promise<void>
   onVerifyAi: (input: AiSettingsInput) => Promise<AiSettings>
   onClearAi: () => Promise<AiSettings>
@@ -103,6 +105,7 @@ export function SettingsDialog({
   translateSettings,
   initialSection = 'general',
   onOpenChange,
+  onAddAccount,
   onSubmit,
   onVerifyAi,
   onClearAi,
@@ -470,7 +473,7 @@ export function SettingsDialog({
             <GeneralSettingsForm form={form} error={error} />
           </section>
           <section ref={(node) => { sectionRefs.current.accounts = node ?? undefined }} aria-label={t('settings.accounts')}>
-            <AccountsSettings />
+            <AccountsSettings onAddAccount={onAddAccount} />
           </section>
           <section ref={(node) => { sectionRefs.current.ai = node ?? undefined }} aria-label={t('settings.ai')}>
             <AiSettingsForm settings={aiSettings} onVerify={onVerifyAi} onClear={onClearAi} />

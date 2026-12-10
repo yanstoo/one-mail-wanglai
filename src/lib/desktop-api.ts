@@ -44,7 +44,10 @@ export function createDesktopApi(): OneMailApi {
         command('correspondents_thread', { correspondentId, before: before ?? null, limit: limit ?? null }),
       markRead: (correspondentId) => command('correspondents_mark_read', { correspondentId }),
       groupCounts: () => command('correspondents_group_counts'),
-      setAlias: (correspondentId, alias) => command('correspondents_set_alias', { correspondentId, alias })
+      setAlias: (correspondentId, alias) => command('correspondents_set_alias', { correspondentId, alias }),
+      setTrusted: (correspondentId, trusted) =>
+        command('correspondents_set_trusted', { correspondentId, trusted }),
+      forMessage: (messageId) => command('correspondents_for_message', { messageId })
     },
     conversations: {
       list: (query) => command('conversations_list', { query }),

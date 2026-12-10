@@ -38,6 +38,7 @@ function correspondent(overrides: Partial<CorrespondentSummary>): CorrespondentS
     junkUnreadCount: 5,
     inboundCount: 3,
     outboundCount: 1,
+    trusted: false,
     lastSubject: '项目排期',
     lastIsJunk: false,
     lastHasAttachment: false,

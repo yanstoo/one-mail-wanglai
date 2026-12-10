@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CheckCheck, Paperclip, PenLine, Plus } from 'lucide-react'
+import { CheckCheck, ChevronRight, Paperclip, PenLine, Plus } from 'lucide-react'
 
 import { ContextMenu, useContextMenu } from '@renderer/components/context-menu'
 import { formatRelativeTime } from '@renderer/components/mail/date-format'
@@ -164,6 +164,9 @@ function ThreadRow({
           ) : null}
           {message.hasAttachment ? (
             <Paperclip className="size-3 shrink-0 opacity-70" aria-hidden="true" />
+          ) : null}
+          {selected ? (
+            <ChevronRight className="ml-auto size-3.5 shrink-0 text-primary" aria-hidden="true" />
           ) : null}
         </span>
       </button>

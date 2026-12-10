@@ -159,6 +159,8 @@ pub fn run() {
             data::correspondents::correspondents_mark_read,
             data::correspondents::correspondents_group_counts,
             data::correspondents::correspondents_set_alias,
+            data::correspondents::correspondents_set_trusted,
+            data::correspondents::correspondents_for_message,
             data::messages::messages_stats,
             data::mcp::mcp_settings_get,
             data::mcp::mcp_settings_save,

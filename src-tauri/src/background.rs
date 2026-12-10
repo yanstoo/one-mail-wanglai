@@ -16,8 +16,6 @@ use tauri::{
     tray::TrayIconBuilder,
     AppHandle, Emitter, Manager,
 };
-#[cfg(target_os = "windows")]
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tokio::{
     sync::{watch, Semaphore},
     task::JoinHandle,
@@ -62,6 +60,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
     let menu = Menu::with_items(app, &[&show, &compose, &sync_all, &settings, &separator, &quit])
         .map_err(|error| error.to_string())?;
     let sync_menu_item = sync_all.clone();
+    #[allow(unused_mut)]
     let mut tray = TrayIconBuilder::with_id("onemail")
         .menu(&menu)
         .tooltip("OneMail 往来")
@@ -131,35 +130,44 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         } else {
             tauri::include_image!("./icons/tray-windows-16.png")
         };
-        tray = tray.icon(icon)
-            .show_menu_on_left_click(false)
-            .on_tray_icon_event(|tray, event| match event {
-                // 单击：显示/聚焦
-                TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                } => show_main_window(tray.app_handle()),
-                // 双击：同样打开主界面（Windows 支持；macOS 状态栏没有双击语义）
-                TrayIconEvent::DoubleClick {
-                    button: MouseButton::Left,
-                    ..
-                } => show_main_window(tray.app_handle()),
-                _ => {}
-            });
+        tray = tray.icon(icon);
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
-    tray.build(app).map_err(|error| error.to_string())?;
+    // 所有平台统一：左键单击直接打开主界面，右键才弹菜单（用户明确要求的行为）。
+    // 之前 show_menu_on_left_click(false) 与左键回调只写在 Windows 分支里，
+    // Linux 上左键点图标等于弹菜单，看起来就是「左键没打开界面」。
+    tray = tray.show_menu_on_left_click(false);
+    // Linux 的 tray-icon 用 libayatana-appindicator，activate 与 secondary-activate
+    // 都被它映射成「弹出菜单」，拿不到真正的左键单击，所以 Linux 上不走 tray-icon 的
+    // 事件回调，而是在下面单独接管 indicator（见 attach_linux_indicator）。
+    #[cfg(not(target_os = "linux"))]
+    {
+        use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+        tray = tray.on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } => show_main_window(tray.app_handle()),
+            TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } => show_main_window(tray.app_handle()),
+            _ => {}
+        });
+    }
+    let tray = tray.build(app).map_err(|error| error.to_string())?;
+    #[cfg(target_os = "linux")]
+    attach_linux_indicator(&tray, app)?;
 
     let (sender, receiver) = watch::channel(0_u64);
     app.manage(BackgroundWake(sender));
     tauri::async_runtime::spawn(supervise(app.clone(), receiver));
     Ok(())
 }
-
 #[tauri::command]
 pub fn tray_take_compose_request() -> bool {
     PENDING_COMPOSE.swap(false, Ordering::AcqRel)
@@ -178,6 +186,52 @@ pub fn show_main_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+/// Linux 托盘：左键单击开窗口、右键弹菜单。
+///
+/// tray-icon 0.24 的 gtk 后端（libayatana-appindicator）把 `activate`（左键）和
+/// `secondary-activate`（右键）**都**接到「弹出菜单」，`show_menu_on_left_click(false)`
+/// 在 Linux 上不起作用，所以用户看到的是「左键点了只弹菜单」。
+///
+/// 这里不改 tray-icon，而是直接在 indicator 的 glib 对象上先连一个「默认处理之前」
+/// 的回调：用 `g_signal_stop_emission_by_name("activate")` 拦掉 libappindicator
+/// 自带的点击处理（弹菜单），改成显示主窗口；右键走 `secondary-activate`，
+/// 保持原样仍然弹菜单。
+#[cfg(target_os = "linux")]
+fn attach_linux_indicator(tray: &tauri::tray::TrayIcon, app: &AppHandle) -> Result<(), String> {
+    use gtk::glib::object::{ObjectExt as _, ObjectType as _};
+    use gtk::glib::Object;
+
+    let addr: std::sync::Arc<std::sync::atomic::AtomicUsize> = Default::default();
+    let slot = addr.clone();
+    tray.with_inner_tray_icon(move |inner| {
+        // SAFETY: 在 Tauri 主线程回调里取裸指针，TrayIcon 与 indicator 生命周期一致
+        slot.store(unsafe { inner.app_indicator() } as usize, std::sync::atomic::Ordering::Relaxed);
+    })
+    .map_err(|error| error.to_string())?;
+    let addr = addr.load(std::sync::atomic::Ordering::Relaxed);
+    if addr == 0 {
+        return Err("托盘 indicator 尚未创建".to_string());
+    }
+    let app_for_handler = app.clone();
+    app.run_on_main_thread(move || {
+        // SAFETY: 借用 indicator 的 GObject 头（不接管所有权）
+        let raw = addr as *const libappindicator::AppIndicator;
+        let object: Object = unsafe { gtk::glib::translate::from_glib_none(raw.cast()) };
+        let instance_addr = object.as_ptr() as usize;
+        object.connect_local("activate", false, move |_| {
+            let instance: *mut gobject_sys::GObject = instance_addr as *mut _;
+            // 在 libappindicator 自己的点击处理之前拦掉它，否则左键仍旧弹菜单
+            unsafe {
+                gobject_sys::g_signal_stop_emission_by_name(instance, c"activate".as_ptr())
+            };
+            show_main_window(&app_for_handler);
+            None
+        });
+    })
+    .map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 fn toggle_main_window(app: &AppHandle) {

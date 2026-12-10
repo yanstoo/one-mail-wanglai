@@ -88,35 +88,37 @@ pub(crate) fn publish_sync_result(app: &AppHandle, result: &Value, mode: Option<
         let changed_at = crate::db::now_iso();
         // 重建联系人索引是纯同步的 SQLite 批量写，放到阻塞线程池，
         // 避免在 tokio 工作线程上卡住后续同步任务与 IPC。
-        {
+        // 关键：mailboxChanged 必须等 reindex 落完之后再发，否则前端收到事件立刻
+        // 重新查询，读到的还是旧索引 —— 表现为「未读角标要手动切分组才刷新」。
+        let handle = {
             let handle = app.clone();
             tauri::async_runtime::spawn_blocking(move || {
                 if let Some(state) = handle.try_state::<AppState>() {
                     super::correspondents::reindex_account(&state, account_id);
                 }
-            });
-        }
-        let _ = app.emit(
-            "sync/mailboxChanged",
-            json!({
-                "accountId": account_id,
-                "reason": reason,
-                "changedAt": changed_at
-            }),
-        );
+            })
+        };
+        let notification = new_mail_notification(account_result, mode);
+        let emitter = app.clone();
+        let reason_owned = reason.to_owned();
+        let payload = json!({
+            "accountId": account_id,
+            "reason": reason,
+            "changedAt": changed_at
+        });
+        tauri::async_runtime::spawn(async move {
+            let _ = handle.await;
+            let _ = emitter.emit("sync/mailboxChanged", payload);
 
-        if let Some(mut notification) = new_mail_notification(account_result, mode) {
+            let Some(mut notification) = notification else { return };
             // 新邮件（newMessages 只收 INBOX，天然排除垃圾）→ 任务栏图标提醒
-            system::request_attention(&app);
-            notification["reason"] = Value::String(reason.to_owned());
-            let _ = app.emit("notifications/newMail", &notification);
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(error) = system::send_new_mail_notification(&app, &notification).await {
-                    eprintln!("Failed to show new-mail notification: {error}");
-                }
-            });
-        }
+            system::request_attention(&emitter);
+            notification["reason"] = Value::String(reason_owned);
+            let _ = emitter.emit("notifications/newMail", &notification);
+            if let Err(error) = system::send_new_mail_notification(&emitter, &notification).await {
+                eprintln!("Failed to show new-mail notification: {error}");
+            }
+        });
     }
 }
 

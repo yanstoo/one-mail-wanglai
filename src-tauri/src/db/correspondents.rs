@@ -149,7 +149,7 @@ pub fn list(
     let mut sql = format!(
         "SELECT c.correspondent_id, c.address_norm, c.address_display, c.display_name, c.alias,
                 c.last_at, c.junk_last_at, c.unread_count, c.junk_unread_count,
-                c.inbound_count, c.outbound_count,
+                c.inbound_count, c.outbound_count, c.trusted,
                 (SELECT cm.subject FROM onemail_correspondent_messages cm
                   WHERE cm.correspondent_id=c.correspondent_id
                   ORDER BY cm.sent_at DESC LIMIT 1) AS last_subject,
@@ -208,9 +208,10 @@ pub fn list(
                 junk_unread_count: row.get(8)?,
                 inbound_count: row.get(9)?,
                 outbound_count: row.get(10)?,
-                last_subject: row.get(11)?,
-                last_is_junk: row.get::<_, Option<i64>>(12)?.unwrap_or(0) != 0,
-                last_has_attachment: row.get::<_, Option<i64>>(13)?.unwrap_or(0) != 0,
+                trusted: row.get::<_, Option<i64>>(11)?.unwrap_or(0) != 0,
+                last_subject: row.get(12)?,
+                last_is_junk: row.get::<_, Option<i64>>(13)?.unwrap_or(0) != 0,
+                last_has_attachment: row.get::<_, Option<i64>>(14)?.unwrap_or(0) != 0,
             })
         })
         .map_err(|error| format!("读取联系人列表失败：{error}"))?
@@ -278,7 +279,7 @@ pub fn thread(
         .query_row(
             "SELECT correspondent_id, address_norm, address_display, display_name, alias,
                     last_at, junk_last_at, unread_count, junk_unread_count,
-                    inbound_count, outbound_count
+                    inbound_count, outbound_count, trusted
              FROM onemail_correspondents WHERE correspondent_id=?1",
             [correspondent_id],
             |row| {
@@ -294,6 +295,7 @@ pub fn thread(
                     junk_unread_count: row.get(8)?,
                     inbound_count: row.get(9)?,
                     outbound_count: row.get(10)?,
+                    trusted: row.get::<_, Option<i64>>(11)?.unwrap_or(0) != 0,
                     last_subject: None,
                     last_is_junk: false,
                     last_has_attachment: false,
@@ -416,6 +418,7 @@ struct CorrespondentRow {
     last_subject: Option<String>,
     last_is_junk: bool,
     last_has_attachment: bool,
+    trusted: bool,
 }
 
 impl CorrespondentRow {
@@ -434,7 +437,8 @@ impl CorrespondentRow {
             "outboundCount": self.outbound_count,
             "lastSubject": self.last_subject,
             "lastIsJunk": self.last_is_junk,
-            "lastHasAttachment": self.last_has_attachment
+            "lastHasAttachment": self.last_has_attachment,
+            "trusted": self.trusted
         })
     }
 }
@@ -467,6 +471,21 @@ pub fn set_alias(connection: &Connection, correspondent_id: i64, alias: Option<&
 }
 
 type AccountMeta = (String, String, String, Option<String>);
+
+/// 设置/清除联系人信任：信任的读信时不阻止远程内容（图片、追踪像素）。
+pub fn set_trusted(connection: &Connection, correspondent_id: i64, trusted: bool) -> Result<(), String> {
+    let changed = connection
+        .execute(
+            "UPDATE onemail_correspondents SET trusted=?2,
+               updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE correspondent_id=?1",
+            rusqlite::params![correspondent_id, i64::from(trusted)],
+        )
+        .map_err(|error| format!("保存信任状态失败：{error}"))?;
+    if changed == 0 {
+        return Err("联系人不存在。".to_string());
+    }
+    Ok(())
+}
 
 fn parse_cursor(cursor: &str) -> Option<(String, i64)> {
     let (at, id) = cursor.rsplit_once('|')?;
@@ -552,9 +571,10 @@ fn self_addresses(connection: &Connection) -> Result<HashSet<String>, String> {
 }
 
 fn rebuild_links(connection: &Connection, account: Option<i64>) -> Result<(), String> {
-    // 全量重建会删掉联系人行，但备注名（alias）是用户手写的数据，必须先备份再回填。
-    let aliases = if account.is_none() {
-        load_aliases(connection)?
+    // 全量重建会删掉联系人行，但备注名（alias）与信任（trusted）是用户手动设置的数据，
+    // 必须先备份、重建后回填，否则一次重建就把用户配置抹掉了。
+    let user_settings = if account.is_none() {
+        load_user_settings(connection)?
     } else {
         Vec::new()
     };
@@ -593,26 +613,35 @@ fn rebuild_links(connection: &Connection, account: Option<i64>) -> Result<(), St
         )
         .map_err(|error| format!("清理空联系人失败：{error}"))?;
 
-    if !aliases.is_empty() {
+    if !user_settings.is_empty() {
         let mut statement = connection
-            .prepare("UPDATE onemail_correspondents SET alias=?2 WHERE address_norm=?1")
-            .map_err(|error| format!("恢复备注名失败：{error}"))?;
-        for (address_norm, alias) in &aliases {
-            let _ = statement.execute(rusqlite::params![address_norm, alias]);
+            .prepare("UPDATE onemail_correspondents SET alias=?2, trusted=?3 WHERE address_norm=?1")
+            .map_err(|error| format!("恢复联系人设置失败：{error}"))?;
+        for (address_norm, alias, trusted) in &user_settings {
+            let _ = statement.execute(rusqlite::params![address_norm, alias, trusted]);
         }
     }
 
     refresh_aggregates(connection)
 }
 
-/// 读出全部非空备注名，用于全量重建后的回填。
-fn load_aliases(connection: &Connection) -> Result<Vec<(String, String)>, String> {
+/// 读出全部用户手工设置（备注名、信任），用于全量重建后的回填。
+fn load_user_settings(connection: &Connection) -> Result<Vec<(String, Option<String>, i64)>, String> {
     let mut statement = connection
-        .prepare("SELECT address_norm, alias FROM onemail_correspondents WHERE alias IS NOT NULL AND alias<>''")
-        .map_err(|error| format!("读取备注名失败：{error}"))?;
+        .prepare(
+            "SELECT address_norm, alias, trusted FROM onemail_correspondents
+             WHERE (alias IS NOT NULL AND alias<>'') OR trusted<>0",
+        )
+        .map_err(|error| format!("读取联系人设置失败：{error}"))?;
     let rows = statement
-        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
-        .map_err(|error| format!("读取备注名失败：{error}"))?;
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        })
+        .map_err(|error| format!("读取联系人设置失败：{error}"))?;
     Ok(rows.filter_map(Result::ok).collect())
 }
 

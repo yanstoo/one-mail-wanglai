@@ -2,18 +2,23 @@ import * as React from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
 /**
- * 自绘窗口控制按钮（macOS 之外的平台）。
+ * 自绘窗口控制按钮。
  *
- * Linux 下主窗口用 `decorations: false`（见 src-tauri/tauri.linux.conf.json），
- * 系统标题栏被移除，这里按设计稿画左上角三颗圆点：关闭 / 最小化 / 最大化。
- * macOS 保留系统原生交通灯（titleBarStyle: Overlay），不渲染本组件。
+ * 只有「窗口装饰被配置文件关掉」的平台上才需要自绘，否则会和系统标题栏
+ * 叠成两套按钮：
+ * - macOS：系统交通灯（titleBarStyle: Overlay），不渲染；
+ * - Linux：`tauri.linux.conf.json` 里 `decorations: false`，渲染；
+ * - Windows：`tauri.windows.conf.json` 里同样 `decorations: false`，渲染。
+ *
+ * 注意平台值统一是 `macos` / `win32` / `linux`（与 main.css 的
+ * `:root[data-platform='win32']` 对齐），不要再写 `windows`。
  */
 export function WindowControls(): React.JSX.Element | null {
   const platform = typeof document !== 'undefined' ? document.documentElement.dataset.platform : undefined
   const [maximized, setMaximized] = React.useState(false)
 
   React.useEffect(() => {
-    if (platform === 'macos') return
+    if (platform !== 'linux' && platform !== 'win32') return
     const win = getCurrentWindow()
     let disposed = false
     void win.isMaximized().then((value) => {
@@ -30,7 +35,7 @@ export function WindowControls(): React.JSX.Element | null {
     }
   }, [platform])
 
-  if (platform === 'macos') return null
+  if (platform !== 'linux' && platform !== 'win32') return null
 
   const win = getCurrentWindow()
   const run = (action: () => Promise<unknown>): void => {

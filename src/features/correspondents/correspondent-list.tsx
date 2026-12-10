@@ -106,6 +106,7 @@ export function CorrespondentList({
   onAccountChange,
   onRename,
   onClearAlias,
+  onToggleTrust,
   searching
 }: {
   group: CorrespondentGroup
@@ -122,6 +123,8 @@ export function CorrespondentList({
   onAccountChange: (accountId: number | null) => void
   onRename: (correspondent: CorrespondentSummary) => void
   onClearAlias: (correspondent: CorrespondentSummary) => void
+  /** 右键菜单：在「信任该联系人 / 取消信任」之间切换（信任后不阻止远程内容） */
+  onToggleTrust: (correspondent: CorrespondentSummary) => void
   searching: boolean
 }): React.JSX.Element {
   const { menu, open, close } = useContextMenu()
@@ -216,6 +219,10 @@ export function CorrespondentList({
                     label: '清除备注名',
                     disabled: !correspondent.alias,
                     onSelect: () => onClearAlias(correspondent)
+                  },
+                  {
+                    label: correspondent.trusted ? '取消信任' : '信任该联系人',
+                    onSelect: () => onToggleTrust(correspondent)
                   }
                 ])
               }

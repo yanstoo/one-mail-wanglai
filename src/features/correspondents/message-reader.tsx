@@ -41,6 +41,8 @@ export function CorrespondentMessageReader({
   outbox,
   loading,
   error,
+  trusted = false,
+  onToggleTrust,
   onReply,
   onReplyAll,
   onForward,
@@ -55,6 +57,10 @@ export function CorrespondentMessageReader({
   outbox: OutboxMessage | null
   loading: boolean
   error: string | null
+  /** 当前联系人是否已被信任（信任的联系人不阻止远程内容） */
+  trusted?: boolean
+  /** 切换信任状态 */
+  onToggleTrust?: () => void
   onReply: () => void
   onReplyAll: () => void
   onForward: () => void
@@ -105,6 +111,21 @@ export function CorrespondentMessageReader({
   const [preview, setPreview] = React.useState<
     { index: number; filename: string; mimeType: string; dataUrl: string } | null
   >(null)
+  /** 本次是否放行远程内容（信任联系人或手动点「显示图片」） */
+  const [revealRemote, setRevealRemote] = React.useState(false)
+
+  // 换一封邮件就回到默认（阻止）状态，避免上一封的选择泄漏到下一封
+  React.useEffect(() => {
+    setRevealRemote(false)
+  }, [message?.source, message?.messageId])
+
+  const remoteBlocked = Boolean(detail?.body?.externalImagesBlocked)
+  const allowRemote = trusted || revealRemote
+  /** 后端统一存成「已阻止」形态，放行时把 data-blocked-src 还原成 src 即可 */
+  const remoteAllowedHtml = React.useMemo(
+    () => (allowRemote ? bodyHtml.replace(/data-blocked-src=/gi, 'src=') : bodyHtml),
+    [allowRemote, bodyHtml]
+  )
 
   /**
    * 附件元数据来自 messages_get；但老库/同步阶段可能没写全，
@@ -315,7 +336,46 @@ export function CorrespondentMessageReader({
 
         {message.isJunk ? (
           <div className="mt-3 rounded-lg border border-[#f2e0a8] bg-[#fff8e1] px-3 py-1.5 text-[11px] text-[#8a6d1f]">
-            为保护隐私，已阻止远程内容
+            这封邮件被判定为垃圾邮件
+          </div>
+        ) : null}
+
+        {remoteBlocked && !allowRemote ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#f2e0a8] bg-[#fff8e1] px-3 py-1.5 text-[11px] text-[#8a6d1f]">
+            <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>为保护隐私，已阻止远程内容</span>
+            <button
+              type="button"
+              onClick={() => setRevealRemote(true)}
+              className="rounded-md border border-[#e3cf8a] bg-white/70 px-2 py-0.5 font-semibold hover:bg-white"
+            >
+              显示图片
+            </button>
+            {onToggleTrust ? (
+              <button
+                type="button"
+                onClick={onToggleTrust}
+                className="rounded-md px-1.5 py-0.5 font-semibold text-primary hover:bg-primary/10"
+                title="之后该联系人的邮件都自动显示远程图片"
+              >
+                信任该联系人
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {remoteBlocked && allowRemote ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[10.5px] text-muted-foreground">
+            <span>{trusted ? '已信任该联系人，显示远程内容' : '已显示本次远程内容'}</span>
+            {onToggleTrust ? (
+              <button
+                type="button"
+                onClick={onToggleTrust}
+                className="rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10"
+              >
+                {trusted ? '取消信任' : '信任该联系人'}
+              </button>
+            ) : null}
           </div>
         ) : null}
 
@@ -345,10 +405,11 @@ export function CorrespondentMessageReader({
               </div>
             ) : null}
             {translatedParagraphs ? null : bodyHtml ? (
-            // 后端已完成净化（body_html_sanitized），远程图片默认被阻止
+            // 后端已完成净化（body_html_sanitized）：默认把远程图片改成 data-blocked-src，
+            // 用户点「显示图片」或信任联系人后，这里再还原成 src 加载
             <div
               className="mt-4 text-[12.5px] leading-relaxed [&_a]:text-primary [&_img]:max-w-full"
-              dangerouslySetInnerHTML={{ __html: bodyHtml }}
+              dangerouslySetInnerHTML={{ __html: remoteAllowedHtml }}
             />
           ) : (
             <pre className="mt-4 whitespace-pre-wrap break-words font-sans text-[12.5px] leading-relaxed">

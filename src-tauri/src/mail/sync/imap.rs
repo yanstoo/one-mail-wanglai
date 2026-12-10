@@ -10,7 +10,11 @@ use tokio::time::timeout;
 use super::{apply_messages, ensure_inbox, FetchedMessage, SyncStepCallback};
 use crate::{db, mail::transport as mail_transport, state::AppState};
 
-const MAX_MESSAGES: usize = 200;
+/// 首次同步一个文件夹时最多拉多少封（从最新往前数）。
+/// 太小会让人觉得「历史邮件不见了」，2000 封覆盖绝大多数个人邮箱。
+pub(super) const MAX_INITIAL_MESSAGES: usize = 2000;
+/// 每次全量同步只回刷最近这批邮件的标记，避免大邮箱每次同步都重抓成千上万个 FLAGS。
+pub(super) const MAX_RECENT_REFRESH: usize = 300;
 const FETCH_BATCH_SIZE: usize = 100;
 const IMAP_COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
 pub(super) const IMAP_SUMMARY_QUERY: &str =
@@ -170,7 +174,7 @@ async fn refresh_folders_from_server(
     let listed = mail_transport::list_all_folders(state, account).await?;
     let connection = db::open(state)?;
     for (path, role) in listed {
-        let sync_enabled = matches!(role.as_str(), "inbox" | "junk");
+        let sync_enabled = matches!(role.as_str(), "inbox" | "junk" | "sent");
         connection
             .execute(
                 "INSERT INTO onemail_mail_folders
@@ -179,9 +183,9 @@ async fn refresh_folders_from_server(
                  ON CONFLICT(account_id,path) DO UPDATE SET
                    role=excluded.role,
                    is_selectable=1,
-                   -- 已开启的保持开启；inbox/junk 强制开启
+                   -- 已开启的保持开启；inbox/junk/sent 强制开启（否则发件永远不进往来）
                    sync_enabled=CASE
-                     WHEN excluded.role IN ('inbox','junk') THEN 1
+                     WHEN excluded.role IN ('inbox','junk','sent') THEN 1
                      ELSE onemail_mail_folders.sync_enabled END,
                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
                 rusqlite::params![account_id, path, role, i64::from(sync_enabled)],
@@ -277,7 +281,22 @@ async fn sync_imap_folder(
             metadata_looks_complete(subject.as_deref(), from_email.as_deref(), message_id.as_deref()))
         .map(|(uid, _, _, _)| *uid)
         .collect::<HashSet<_>>();
-    let (cached_to_refresh, full_uids) = partition_cached_uids(uids, &complete_uids);
+    let (cached_to_refresh, mut full_uids) = partition_cached_uids(uids, &complete_uids);
+    // 早期版本每个文件夹只拉最新 200 封，升级后要能把更早的历史补回来：
+    // 只要本地缓存还不到 MAX_INITIAL_MESSAGES，就补抓最新窗口里缺的那些邮件头。
+    if reconcile && !initial_sync && cached_uids.len() < MAX_INITIAL_MESSAGES {
+        let window_start = remote_uids.len().saturating_sub(MAX_INITIAL_MESSAGES);
+        let mut backfill = remote_uids[window_start..]
+            .iter()
+            .copied()
+            .filter(|uid| !cached_uids.contains(&i64::from(*uid)))
+            .collect::<Vec<_>>();
+        if !backfill.is_empty() {
+            full_uids.append(&mut backfill);
+            full_uids.sort_unstable();
+            full_uids.dedup();
+        }
+    }
 
     let mut fetched_count = 0_u64;
     let mut inserted_count = 0_u64;
@@ -437,10 +456,10 @@ fn select_uids_to_fetch(remote_uids: &[u32], last_uid: Option<i64>, reconcile: b
         .copied()
         .filter(|uid| initial_sync || last_uid.is_none_or(|last| i64::from(*uid) > last))
         .collect::<Vec<_>>();
-    if initial_sync && uids.len() > MAX_MESSAGES {
-        uids = uids.split_off(uids.len() - MAX_MESSAGES);
+    if initial_sync && uids.len() > MAX_INITIAL_MESSAGES {
+        uids = uids.split_off(uids.len() - MAX_INITIAL_MESSAGES);
     } else if reconcile {
-        uids.extend(remote_uids.iter().rev().take(MAX_MESSAGES).copied());
+        uids.extend(remote_uids.iter().rev().take(MAX_RECENT_REFRESH).copied());
         uids.sort_unstable();
         uids.dedup();
     }
@@ -462,15 +481,23 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
-    fn initial_sync_fetches_only_latest_200() {
-        let remote = (1..=250).collect::<Vec<_>>();
-        assert_eq!(select_uids_to_fetch(&remote, None, true), (51..=250).collect::<Vec<_>>());
+    fn initial_sync_fetches_only_latest_window() {
+        // 初次同步抓最新 MAX_INITIAL_MESSAGES 封，更早的交给后续 backfill 补
+        let remote = (1..=2500).collect::<Vec<_>>();
+        assert_eq!(
+            select_uids_to_fetch(&remote, None, true),
+            (501..=2500).collect::<Vec<_>>()
+        );
     }
 
     #[test]
     fn full_sync_fetches_new_and_recent_uids() {
-        let remote = (1..=250).collect::<Vec<_>>();
-        assert_eq!(select_uids_to_fetch(&remote, Some(249), true), (51..=250).collect::<Vec<_>>());
+        // 已有游标时只刷新最近 MAX_RECENT_REFRESH 封；更早的由 backfill 单独处理
+        let remote = (1..=2500).collect::<Vec<_>>();
+        assert_eq!(
+            select_uids_to_fetch(&remote, Some(2499), true),
+            (2201..=2500).collect::<Vec<_>>()
+        );
     }
 
     #[test]

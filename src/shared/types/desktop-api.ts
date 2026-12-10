@@ -20,6 +20,12 @@ export type OneMailApi = {
     groupCounts: () => Promise<CorrespondentGroupCounts>
     /** 设置联系人备注名；传 null 清除 */
     setAlias: (correspondentId: number, alias: string | null) => Promise<{ correspondentId: number; alias: string | null }>
+    /** 设置联系人信任；信任后读信不阻止远程内容 */
+    setTrusted: (correspondentId: number, trusted: boolean) => Promise<{ correspondentId: number; trusted: boolean }>
+    /** 通知点击定位：由邮件 id 反查所属联系人与分组；未建索引时返回 null */
+    forMessage: (
+      messageId: number
+    ) => Promise<{ correspondentId: number; junk: boolean } | null>
   }
   accounts: {
     list: () => Promise<MailAccount[]>
